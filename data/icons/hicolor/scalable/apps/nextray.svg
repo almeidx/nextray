@@ -1,20 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
   <defs>
-    <linearGradient id="shield" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#5b7cfa"/>
-      <stop offset="1" stop-color="#2a2f8c"/>
+    <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2f3d49"/>
+      <stop offset="1" stop-color="#141c24"/>
     </linearGradient>
-    <clipPath id="inside">
-      <path d="M64 13 L107 27 V58 C107 88 88 107 64 116 C40 107 21 88 21 58 V27 Z"/>
-    </clipPath>
+    <linearGradient id="mark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6ea8ff"/>
+      <stop offset="1" stop-color="#2f5fe0"/>
+    </linearGradient>
   </defs>
-  <path d="M64 5 L115 21 V58 C115 94 92 115 64 125 C36 115 13 94 13 58 V21 Z" fill="url(#shield)"/>
-  <path d="M64 13 L107 27 V58 C107 88 88 107 64 116 C40 107 21 88 21 58 V27 Z" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="3"/>
-  <!-- Bifröst, the bridge Heimdall guards -->
-  <g fill="none" stroke-width="10" clip-path="url(#inside)">
-    <path d="M17 92 A47 47 0 0 1 111 92" stroke="#ff6b6b"/>
-    <path d="M27 92 A37 37 0 0 1 101 92" stroke="#ffd43b"/>
-    <path d="M37 92 A27 27 0 0 1 91 92" stroke="#38d9a9"/>
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#plate)"/>
+  <path d="M128 48 L190 68 V122 C190 166 162 192 128 208 C94 192 66 166 66 122 V68 Z" fill="url(#mark)" stroke="url(#mark)" stroke-width="12" stroke-linejoin="round"/>
+  <g fill="none" stroke="#f3f6f8" stroke-width="14" stroke-linecap="round">
+    <path d="M146.6 107.8 A28 28 0 1 1 109.4 107.8"/>
+    <path d="M128 90 V126"/>
   </g>
-  <circle cx="64" cy="92" r="9" fill="#fff"/>
 </svg>
