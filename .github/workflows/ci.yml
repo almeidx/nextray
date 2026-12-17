@@ -1,0 +1,34 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  packages:
+    name: Packages
+    uses: ./.github/workflows/packages.yml
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    # Pinned, unlike the package builds: formatting and clang-tidy findings change between LLVM
+    # releases. Bump deliberately, together with the fixes the new version asks for.
+    container: fedora:44
+    steps:
+      - name: Install tools
+        run: dnf -y install clang-tools-extra cmake ninja-build gcc-c++ qt6-qtbase-devel
+      - uses: actions/checkout@v7
+      - name: Check formatting
+        run: clang-format --dry-run --Werror src/*.cpp src/*.h helper/main.cpp
+      - name: Configure
+        run: cmake -S . -B build -G Ninja
+      - name: Generate moc sources
+        run: cmake --build build --target nextray_autogen
+      - name: Run clang-tidy
+        run: run-clang-tidy -p build -quiet '/(src|helper)/[^/]*$'

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Nextray</vendor>
+  <vendor_url>https://github.com/almeidx/nextray</vendor_url>
+  <icon_name>nextray</icon_name>
+
+  <!-- The helper only turns the nextdns service on or off and sets its default profile, so the active local
+       session may run it without a password, as NetworkManager allows for network-control. Override with a
+       polkit rule to require authentication. -->
+  <action id="io.github.almeidx.nextray.manage">
+    <description>Turn NextDNS on or off and change its profile</description>
+    <message>Authentication is required to change NextDNS settings</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@NEXTRAY_HELPER_PATH@</annotate>
+  </action>
+</policyconfig>

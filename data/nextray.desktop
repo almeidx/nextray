@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Name=Nextray
+GenericName=NextDNS Switch
+Comment=Turn NextDNS on or off and switch profiles
+Exec=nextray
+Icon=nextray
+Terminal=false
+StartupNotify=false
+Categories=Qt;KDE;Network;
+Keywords=nextdns;dns;doh;privacy;adblock;filter;profile;
+# Shortcuts can be assigned to actions in System Settings > Keyboard > Shortcuts.
+Actions=Toggle;
+
+[Desktop Action Toggle]
+Name=Turn NextDNS On or Off
+Exec=nextray --toggle

@@ -1,0 +1,24 @@
+# Builds the source tree this file lives in: cd packaging && makepkg -sif
+pkgname=nextray
+# pkgver and pkgrel are updated by .github/scripts/bump-version.sh when a release is prepared.
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='NextDNS on/off and profile switching from the KDE Plasma system tray'
+url='https://github.com/almeidx/nextray'
+arch=('x86_64' 'aarch64')
+license=('Apache-2.0')
+# nextdns is in the CachyOS repositories and the AUR. pkexec (polkit) runs nextray-helper as root.
+depends=('qt6-base' 'nextdns' 'polkit' 'systemd' 'hicolor-icon-theme')
+makedepends=('cmake' 'ninja')
+
+build() {
+  cmake -S "$startdir/.." -B build -G Ninja \
+    -DCMAKE_BUILD_TYPE=None \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DCMAKE_INSTALL_LIBEXECDIR=lib
+  cmake --build build
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+}

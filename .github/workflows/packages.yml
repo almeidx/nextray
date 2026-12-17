@@ -1,0 +1,77 @@
+name: Packages
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to build. Defaults to the triggering ref.
+        required: false
+        default: ""
+        type: string
+permissions:
+  contents: read
+jobs:
+  arch:
+    name: Arch Linux
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      # makepkg refuses to run as root. The nextdns runtime dependency is not in the Arch repositories (CachyOS and
+      # the AUR have it), so the build dependencies are installed here and makepkg skips its dependency check.
+      - name: Prepare build user
+        run: |
+          pacman -Syu --noconfirm --needed cmake ninja qt6-base
+          useradd --create-home builder
+          echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
+          chown -R builder: .
+
+      - name: Build package
+        working-directory: packaging
+        run: sudo -u builder makepkg --nodeps --noconfirm
+
+      # The [0-9] skips the nextray-debug split package.
+      - name: Collect package
+        run: |
+          mkdir -p dist
+          cp packaging/nextray-[0-9]*.pkg.tar.zst dist/
+          ls -la dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nextray-arch
+          path: dist/*
+          if-no-files-found: error
+
+  fedora:
+    name: Fedora
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    steps:
+      - name: Install rpm-build
+        run: dnf -y install rpm-build 'dnf-command(builddep)'
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Install build dependencies
+        run: dnf -y builddep packaging/nextray.spec
+
+      - name: Build package
+        run: rpmbuild -bb --build-in-place --define "_topdir $PWD/rpmbuild" packaging/nextray.spec
+
+      # The [0-9] skips the debuginfo and debugsource packages.
+      - name: Collect package
+        run: |
+          mkdir -p dist
+          cp rpmbuild/RPMS/*/nextray-[0-9]*.rpm dist/
+          ls -la dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nextray-fedora
+          path: dist/*
+          if-no-files-found: error
