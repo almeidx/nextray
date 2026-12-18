@@ -4,9 +4,9 @@
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QDBusConnection>
-#include <QDBusMessage>
 
 #include <cstdio>
+#include <optional>
 
 int main(int argc, char *argv[])
 {
@@ -30,25 +30,23 @@ int main(int argc, char *argv[])
     parser.addOptions({toggle, background});
     parser.process(app);
 
-    const QString service = nextray::App::kDBusService;
-    QDBusConnection bus = QDBusConnection::sessionBus();
-    if (!bus.isConnected()) {
+    using nextray::App;
+    // Starting it from the menu, without options, opens the window.
+    std::optional<App::Request> request;
+    if (parser.isSet(toggle))
+        request = App::Request::Toggle;
+    else if (!parser.isSet(background))
+        request = App::Request::ShowWindow;
+
+    if (!QDBusConnection::sessionBus().isConnected()) {
         std::fputs("nextray: no D-Bus session bus\n", stderr);
         return 1;
     }
-    if (!bus.registerService(service)) {
-        // Already running: hand the request over. Starting it again from the menu opens its window.
-        if (parser.isSet(background) && !parser.isSet(toggle))
-            return 0;
-        const QDBusMessage call = QDBusMessage::createMethodCall(service, nextray::App::kDBusPath, nextray::App::dbusInterface(),
-                                                                 parser.isSet(toggle) ? u"toggle"_s : u"showWindow"_s);
-        return bus.call(call).type() == QDBusMessage::ErrorMessage ? 1 : 0;
-    }
+    if (!App::claimInstance()) // already running
+        return !request || App::send(*request) ? 0 : 1;
 
-    nextray::App nextray;
-    if (parser.isSet(toggle))
-        nextray.toggle();
-    else if (!parser.isSet(background))
-        nextray.showWindow();
+    App nextray;
+    if (request)
+        nextray.handle(*request);
     return QApplication::exec();
 }

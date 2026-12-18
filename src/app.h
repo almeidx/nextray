@@ -27,14 +27,20 @@ class App final : public QObject {
     Q_CLASSINFO("D-Bus Interface", "io.github.almeidx.Nextray")
 
 public:
-    // Where the running Nextray is on the session bus.
-    static constexpr QLatin1StringView kDBusService{"io.github.almeidx.Nextray"};
-    static constexpr QLatin1StringView kDBusPath{"/Nextray"};
-    static QString dbusInterface(); // the class info above
+    // What a start of nextray can ask of the running one.
+    enum class Request { ShowWindow, Toggle };
+
+    // Makes this process the running Nextray on the session bus. False when another process already is.
+    static bool claimInstance();
+    // Hands `request` to the running Nextray. False when it did not take it.
+    static bool send(Request request);
 
     App();
     ~App() override;
 
+    void handle(Request request);
+
+    // Public for D-Bus only; see handle().
     Q_SCRIPTABLE Q_INVOKABLE void showWindow();
     Q_SCRIPTABLE Q_INVOKABLE void toggle();
 
@@ -45,7 +51,7 @@ private:
     void notifyState();
     void startTest(bool fromTray);
     void testFinished(const TestResult &result);
-    void applySettings(const Settings &settings);
+    void setSetting(BoolSetting setting, bool value);
     void updateAutostart();
     void showAbout();
 
@@ -67,7 +73,6 @@ private:
     NextDns::State notifiedState_ = NextDns::State::Unknown;
     QString notifiedProfile_;
 
-    bool toggleWhenKnown_ = false; // --toggle arrived before systemd told the state
     bool testFromTray_ = false; // the result goes to a notification
 };
 

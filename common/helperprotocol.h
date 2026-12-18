@@ -12,9 +12,11 @@ inline constexpr std::string_view kOn = "on";
 inline constexpr std::string_view kOff = "off";
 inline constexpr std::string_view kProfile = "profile";
 
-// Exit codes besides 0. pkexec itself exits with 126 when authorization is refused or dismissed, 127 when it fails.
+// Exit codes besides 0.
 inline constexpr int kFailed = 1; // a command it ran failed; their output explains why
 inline constexpr int kUsage = 64;
+// From pkexec itself, which also exits with 127 when it fails.
+inline constexpr int kPkexecRefused = 126; // the authorization was refused or dismissed
 
 // NextDNS profile IDs are short alphanumeric strings such as abc123. Anything else is refused, which also keeps an ID
 // from reaching the nextdns CLI as an option or as a conditional profile (`<condition>=<id>`).

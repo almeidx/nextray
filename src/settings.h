@@ -9,8 +9,8 @@ struct Settings {
     // Kept in ~/.config/nextray/nextray.conf.
     static Settings load();
     void save() const;
-
-    bool operator==(const Settings &) const = default;
 };
+
+using BoolSetting = bool Settings::*; // names one of the settings
 
 } // namespace nextray

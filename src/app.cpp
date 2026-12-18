@@ -9,6 +9,7 @@
 #include <QAction>
 #include <QCoreApplication>
 #include <QDBusConnection>
+#include <QDBusMessage>
 #include <QIcon>
 #include <QMenu>
 #include <QMessageBox>
@@ -24,7 +25,25 @@ namespace {
 using namespace Qt::StringLiterals;
 using namespace std::chrono_literals;
 
+// Where the running Nextray is on the session bus.
+const auto kDBusService = u"io.github.almeidx.Nextray"_s;
+const auto kDBusPath = u"/Nextray"_s;
+
 } // namespace
+
+bool App::claimInstance()
+{
+    return QDBusConnection::sessionBus().registerService(kDBusService);
+}
+
+bool App::send(Request request)
+{
+    const char *interface = staticMetaObject.classInfo(staticMetaObject.indexOfClassInfo("D-Bus Interface")).value();
+    const char *method = request == Request::Toggle ? "toggle" : "showWindow"; // the scriptable methods, as handle() calls them
+    const QDBusMessage call = QDBusMessage::createMethodCall(kDBusService, kDBusPath, QLatin1StringView(interface),
+                                                             QLatin1StringView(method));
+    return QDBusConnection::sessionBus().call(call).type() != QDBusMessage::ErrorMessage;
+}
 
 App::App() : nextDns_(new NextDns(this)), test_(new ConnectionTest(this)), notifier_(new Notifier(this))
 {
@@ -50,25 +69,28 @@ App::App() : nextDns_(new NextDns(this)), test_(new ConnectionTest(this)), notif
             break;
         }
     });
-    connect(test_, &ConnectionTest::started, this, [this] {
-        testAction_->setEnabled(false);
-        if (window_)
-            window_->testStarted();
-    });
+    connect(test_, &ConnectionTest::started, this, [this] { testAction_->setEnabled(false); });
     connect(test_, &ConnectionTest::finished, this, &App::testFinished);
     nextDnsChanged();
 
     QDBusConnection::sessionBus().registerObject(kDBusPath, this, QDBusConnection::ExportScriptableInvokables);
 }
 
-QString App::dbusInterface()
-{
-    return QLatin1StringView(staticMetaObject.classInfo(staticMetaObject.indexOfClassInfo("D-Bus Interface")).value());
-}
-
 App::~App()
 {
-    delete window_; // it refers to settings_ and nextDns_
+    delete window_; // it refers to nextDns_
+}
+
+void App::handle(Request request)
+{
+    switch (request) {
+    case Request::ShowWindow:
+        showWindow();
+        break;
+    case Request::Toggle:
+        toggle();
+        break;
+    }
 }
 
 void App::showWindow()
@@ -78,27 +100,18 @@ void App::showWindow()
         window_->activateWindow();
         return;
     }
-    auto *window = new MainWindow(nextDns_, settings_);
+    auto *window = new MainWindow(nextDns_, test_, settings_);
     window_ = window;
     connect(window, &MainWindow::toggleRequested, this, &App::toggle);
     connect(window, &MainWindow::profileRequested, nextDns_, &NextDns::setProfile);
     connect(window, &MainWindow::testRequested, this, [this] { startTest(false); });
-    connect(window, &MainWindow::settingsEdited, this, &App::applySettings);
-    if (test_->isRunning())
-        window->testStarted();
+    connect(window, &MainWindow::settingEdited, this, &App::setSetting);
     window->show();
 }
 
 void App::toggle()
 {
-    if (nextDns_->state() == NextDns::State::Unknown) {
-        toggleWhenKnown_ = true;
-        return;
-    }
-    if (nextDns_->isOn())
-        nextDns_->turnOff();
-    else
-        nextDns_->turnOn();
+    nextDns_->toggle();
 }
 
 void App::createTray()
@@ -127,26 +140,19 @@ void App::createTray()
 void App::nextDnsChanged()
 {
     updateTray();
-    if (window_)
-        window_->refresh();
-    if (toggleWhenKnown_ && nextDns_->state() != NextDns::State::Unknown) {
-        toggleWhenKnown_ = false;
-        toggle();
-    }
     notifyTimer_.start();
 }
 
 void App::updateTray()
 {
     const NextDns::State state = nextDns_->state();
-    const bool ready = state != NextDns::State::Unknown && !nextDns_->isBusy();
     QString status = NextDns::stateText(state);
     if (state == NextDns::State::On && !nextDns_->profile().isEmpty())
         status += u" · "_s + nextDns_->profile();
     statusAction_->setText(status);
-    toggleAction_->setText(nextDns_->isOn() ? tr("Turn Off") : tr("Turn On"));
+    toggleAction_->setText(NextDns::toggleText(nextDns_->isOn()));
     toggleAction_->setIcon(QIcon::fromTheme(nextDns_->isOn() ? u"security-low"_s : u"security-high"_s));
-    toggleAction_->setEnabled(ready);
+    toggleAction_->setEnabled(nextDns_->canChange());
     tray_->setIcon(stateIcon(nextDns_->isOn()));
     tray_->setToolTip(nextDns_->isBusy() ? tr("Nextray: applying changes…") : u"Nextray: "_s + status);
 }
@@ -203,24 +209,19 @@ void App::startTest(bool fromTray)
 void App::testFinished(const TestResult &result)
 {
     testAction_->setEnabled(true);
-    if (window_)
-        window_->showTestResult(result);
     if (!testFromTray_)
         return;
-    const QString icon = !result.error.isEmpty() ? u"dialog-error"_s : result.usingNextDns ? QString() : u"dialog-warning"_s;
+    // Good news comes with the app's icon.
     notifier_->notify(Notifier::Kind::Test, result.usingNextDns ? tr("NextDNS works") : tr("NextDNS is not in use"), result.summary(),
-                      icon);
+                      result.usingNextDns ? QString() : result.iconName());
 }
 
-void App::applySettings(const Settings &settings)
+void App::setSetting(BoolSetting setting, bool value)
 {
-    const bool startAtLoginChanged = settings.startAtLogin != settings_.startAtLogin;
-    settings_ = settings;
+    settings_.*setting = value;
     settings_.save();
-    if (startAtLoginChanged)
+    if (setting == &Settings::startAtLogin)
         updateAutostart();
-    if (window_)
-        window_->refresh();
 }
 
 void App::updateAutostart()

@@ -21,17 +21,16 @@ Notifier::Notifier(QObject *parent) : QObject(parent) {}
 
 void Notifier::notify(Kind kind, const QString &summary, const QString &body, const QString &icon)
 {
-    const auto index = static_cast<size_t>(kind);
     QDBusMessage message = QDBusMessage::createMethodCall(kService, kPath, kService, u"Notify"_s);
     const QString desktopFile = QGuiApplication::desktopFileName();
     const QVariantMap hints{{u"desktop-entry"_s, desktopFile}};
-    message << QGuiApplication::applicationDisplayName() << ids_[index] << (icon.isEmpty() ? desktopFile : icon) << summary << body
+    message << QGuiApplication::applicationDisplayName() << ids_[kind] << (icon.isEmpty() ? desktopFile : icon) << summary << body
             << QStringList() << hints << -1;
     auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, index](QDBusPendingCallWatcher *watcher) {
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, kind](QDBusPendingCallWatcher *watcher) {
         watcher->deleteLater();
         if (const QDBusPendingReply<uint> reply = *watcher; !reply.isError())
-            ids_[index] = reply.value();
+            ids_[kind] = reply.value();
     });
 }
 

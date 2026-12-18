@@ -4,6 +4,7 @@
 // nextdns and systemctl by absolute path with fixed arguments; their output is passed on for the GUI to show.
 
 #include "helperprotocol.h"
+#include "nextdnsservice.h"
 
 #include <fcntl.h>
 #include <spawn.h>
@@ -25,7 +26,6 @@ using namespace nextray;
 
 constexpr const char *kNextDns = NEXTRAY_NEXTDNS;
 constexpr const char *kSystemctl = NEXTRAY_SYSTEMCTL;
-constexpr const char *kUnit = "nextdns.service";
 
 enum class Output { Inherit, Discard };
 
@@ -59,14 +59,6 @@ bool run(std::initializer_list<const char *> args, Output output = Output::Inher
     return WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
 
-std::string_view trim(std::string_view text)
-{
-    const size_t begin = text.find_first_not_of(" \t\r");
-    if (begin == std::string_view::npos)
-        return {};
-    return text.substr(begin, text.find_last_not_of(" \t\r") - begin + 1);
-}
-
 // Whether the nextdns configuration has auto-activate on: the daemon then points the system resolver at itself when it
 // starts and restores it when it stops. Off by default.
 bool autoActivate()
@@ -87,18 +79,10 @@ bool autoActivate()
     close(fd);
 
     bool on = false;
-    std::string_view text(buffer, size);
-    while (!text.empty()) {
-        const size_t end = text.find('\n');
-        const std::string_view line = trim(text.substr(0, end));
-        text = end == std::string_view::npos ? std::string_view() : text.substr(end + 1);
-        // "auto-activate true", possibly followed by a "# comment".
-        constexpr std::string_view key = "auto-activate";
-        if (line.starts_with(key) && line.size() > key.size() && (line[key.size()] == ' ' || line[key.size()] == '\t')) {
-            const std::string_view value = trim(line.substr(key.size()));
-            on = value.substr(0, value.find_first_of(" \t#")) == "true";
-        }
-    }
+    forEachConfigEntry(std::string_view(buffer, size), [&on](std::string_view key, std::string_view value) {
+        if (key == "auto-activate")
+            on = value == "true";
+    });
     return on;
 }
 

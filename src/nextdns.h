@@ -34,13 +34,21 @@ public:
     const QString &profile() const { return profile_; }
     // nextray-helper is running. Requests made meanwhile are ignored.
     bool isBusy() const { return helper_ != nullptr; }
+    // A change can start now: the state is known and nextray-helper is idle.
+    bool canChange() const { return state_ != State::Unknown && !isBusy(); }
+    // setProfile(id) would start a change: `id` is a profile ID other than profile().
+    bool canSetProfile(const QString &id) const;
 
-    void turnOn();
-    void turnOff();
-    void setProfile(const QString &id);
+    // Turns it off when isOn(), on otherwise. While the state is unknown, waits for it.
+    void toggle();
+    void setProfile(const QString &id); // ignored unless canSetProfile(id)
+
+    static bool isProfileId(const QString &id);
 
     // "NextDNS is on" and the like, for the tray and the window.
     static QString stateText(State state);
+    // What toggle() does while isOn() is `on`: "Turn Off" or "Turn On".
+    static QString toggleText(bool on);
 
 Q_SIGNALS:
     void changed(); // state(), profile() or isBusy()
@@ -59,6 +67,7 @@ private:
     QString activeState_;
     QString profile_;
     QProcess *helper_ = nullptr;
+    bool togglePending_ = false; // toggle() was called before systemd told the state
 };
 
 } // namespace nextray
