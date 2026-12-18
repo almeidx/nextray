@@ -1,7 +1,7 @@
 # Builds the source tree this file lives in: cd packaging && makepkg -sif
 pkgname=nextray
 # pkgver and pkgrel are updated by .github/scripts/bump-version.sh when a release is prepared.
-pkgver=0.1.0
+pkgver=0.1.1alpha.1
 pkgrel=1
 pkgdesc='NextDNS on/off and profile switching from the KDE Plasma system tray'
 url='https://github.com/almeidx/nextray'
