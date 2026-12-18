@@ -26,8 +26,8 @@ sudo pacman -Sy nextray
 ```sh
 # RHEL 10, AlmaLinux 10, Rocky Linux 10
 sudo curl -Ls https://repo.nextdns.io/nextdns.repo -o /etc/yum.repos.d/nextdns.repo
-sudo tee /etc/yum.repos.d/almeidx-rpm.repo << 'EOF'
-[almeidx-rpm]
+sudo tee /etc/yum.repos.d/almeidx.repo << 'EOF'
+[almeidx]
 name=almeidx
 baseurl=https://pkgs.almeidx.dev/rpm/$basearch
 gpgcheck=1
