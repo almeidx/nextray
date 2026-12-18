@@ -88,3 +88,17 @@ install(TARGETS nextray-helper RUNTIME DESTINATION ${CMAKE_INSTALL_LIBEXECDIR}/n
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/io.github.almeidx.nextray.policy DESTINATION ${CMAKE_INSTALL_DATADIR}/polkit-1/actions)
 install(FILES data/nextray.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(DIRECTORY data/icons/hicolor/ DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor)
+
+# The Debian package: cpack -G DEB in a build configured with -DCMAKE_INSTALL_PREFIX=/usr. The Arch and RPM packages
+# are packaging/PKGBUILD and packaging/nextray.spec.
+set(CPACK_PACKAGE_CONTACT "almeidx <github@almeidx.dev>")
+# '~' sorts a prerelease before its release, as in the RPM.
+string(REPLACE "-" "~" CPACK_DEBIAN_PACKAGE_VERSION "${NEXTRAY_VERSION}")
+set(CPACK_DEBIAN_PACKAGE_RELEASE 1)
+set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
+set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "https://github.com/almeidx/nextray")
+set(CPACK_DEBIAN_PACKAGE_SECTION utils)
+# dpkg-shlibdeps adds the libraries. nextdns is in the NextDNS repository; pkexec runs nextray-helper as root.
+set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+set(CPACK_DEBIAN_PACKAGE_DEPENDS "nextdns, pkexec, polkitd, systemd, hicolor-icon-theme")
+include(CPack)

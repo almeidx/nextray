@@ -12,7 +12,8 @@ Fast, native [NextDNS](https://nextdns.io) switch for the KDE Plasma system tray
 
 ## Install
 
-On Arch Linux and Fedora, Nextray comes from a package repository and updates with the rest of the system.
+On Arch Linux, RHEL 10, Debian 13 and Ubuntu 26.04, Nextray comes from a package repository and updates with the rest
+of the system.
 
 ```sh
 # Arch
@@ -23,22 +24,34 @@ sudo pacman -Sy nextray
 ```
 
 ```sh
-# Fedora
+# RHEL 10, AlmaLinux 10, Rocky Linux 10
 sudo curl -Ls https://repo.nextdns.io/nextdns.repo -o /etc/yum.repos.d/nextdns.repo
-sudo tee /etc/yum.repos.d/almeidx.repo << 'EOF'
-[almeidx]
+sudo tee /etc/yum.repos.d/almeidx-rpm.repo << 'EOF'
+[almeidx-rpm]
 name=almeidx
-baseurl=https://pkgs.almeidx.dev/fedora/$releasever/$basearch
+baseurl=https://pkgs.almeidx.dev/rpm/$basearch
 gpgcheck=1
 repo_gpgcheck=1
 gpgkey=https://pkgs.almeidx.dev/key.asc
-skip_if_unavailable=1
 EOF
 sudo dnf install nextray
 ```
 
-The Fedora package is built for the current Fedora release only. On Arch, the `nextdns` package it needs comes from
-the [AUR](https://aur.archlinux.org/packages/nextdns); CachyOS has it in its repositories.
+```sh
+# Debian 13, Ubuntu 26.04
+sudo install -d /etc/apt/keyrings
+sudo curl -fsSL https://repo.nextdns.io/nextdns.gpg -o /etc/apt/keyrings/nextdns.gpg
+echo "deb [signed-by=/etc/apt/keyrings/nextdns.gpg] https://repo.nextdns.io/deb stable main" |
+  sudo tee /etc/apt/sources.list.d/nextdns.list
+sudo curl -fsSL https://pkgs.almeidx.dev/key.asc -o /etc/apt/keyrings/almeidx.asc
+echo "deb [signed-by=/etc/apt/keyrings/almeidx.asc] https://pkgs.almeidx.dev/apt stable main" |
+  sudo tee /etc/apt/sources.list.d/almeidx.list
+sudo apt update && sudo apt install nextray
+```
+
+Arch is the main target. The RPM is built on AlmaLinux 10 and the Debian package on Debian 13; they install on newer
+releases and get less testing. On Arch, the `nextdns` package Nextray needs comes from the
+[AUR](https://aur.archlinux.org/packages/nextdns); CachyOS has it in its repositories.
 
 ## Usage
 
@@ -61,11 +74,18 @@ Requires Qt 6.5+, CMake, Ninja and a C++23 compiler.
 # Arch
 cd packaging && makepkg -sif
 
-# Fedora
-sudo dnf install rpm-build
+# RHEL 10, with the CRB repository enabled
+sudo dnf install rpm-build 'dnf-command(builddep)'
 sudo dnf builddep packaging/nextray.spec
 rpmbuild -bb --build-in-place --define "_topdir $PWD/rpmbuild" packaging/nextray.spec
 sudo dnf install ./rpmbuild/RPMS/*/nextray-[0-9]*.rpm
+
+# Debian 13, Ubuntu 26.04
+sudo apt install cmake ninja-build g++ file dpkg-dev qt6-base-dev
+cmake -S . -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr
+cmake --build build
+(cd build && cpack -G DEB)
+sudo apt install ./build/nextray_*.deb
 ```
 
 ## License
