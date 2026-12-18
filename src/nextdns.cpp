@@ -1,6 +1,7 @@
 #include "nextdns.h"
 
 #include "helperprotocol.h"
+#include "nextdnsservice.h"
 
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -21,38 +22,25 @@ using namespace Qt::StringLiterals;
 const auto kSystemd = u"org.freedesktop.systemd1"_s;
 const auto kManagerPath = u"/org/freedesktop/systemd1"_s;
 const auto kManager = u"org.freedesktop.systemd1.Manager"_s;
-const auto kUnitPath = u"/org/freedesktop/systemd1/unit/nextdns_2eservice"_s; // nextdns.service, bus-escaped
-const auto kUnit = u"org.freedesktop.systemd1.Unit"_s;
+constexpr QLatin1StringView kUnitPath{kUnitObjectPath};
+const auto kUnitInterface = u"org.freedesktop.systemd1.Unit"_s;
 const auto kProperties = u"org.freedesktop.DBus.Properties"_s;
-
-constexpr int kPkexecRefused = 126; // pkexec: the authentication was refused or dismissed
 
 QString helperArgument(std::string_view text)
 {
     return QString::fromLatin1(text.data(), static_cast<qsizetype>(text.size()));
 }
 
-// The default profile in nextdns' `key value` configuration lines: the `profile` without a `<condition>=`. `config` is
-// its deprecated name.
-QString defaultProfile(QByteArrayView config)
+// The default profile in a nextdns configuration: the `profile` without a `<condition>=`. `config` is its deprecated
+// name.
+QString defaultProfile(const QByteArray &config)
 {
     QString profile;
-    while (!config.isEmpty()) {
-        const qsizetype end = config.indexOf('\n');
-        const QByteArrayView line = (end < 0 ? config : config.first(end)).trimmed();
-        config = end < 0 ? QByteArrayView() : config.sliced(end + 1);
-        const qsizetype space = line.indexOf(' ');
-        if (space < 0)
-            continue;
-        const QByteArrayView key = line.first(space);
-        if (key != "profile" && key != "config")
-            continue;
-        QByteArrayView value = line.sliced(space + 1).trimmed();
-        if (const qsizetype comment = value.indexOf('#'); comment >= 0)
-            value = value.first(comment).trimmed();
-        if (helper::isProfileId(std::string_view(value.data(), static_cast<size_t>(value.size()))))
-            profile = QString::fromLatin1(value);
-    }
+    forEachConfigEntry(std::string_view(config.data(), static_cast<size_t>(config.size())),
+                       [&profile](std::string_view key, std::string_view value) {
+                           if ((key == "profile" || key == "config") && helper::isProfileId(value))
+                               profile = helperArgument(value);
+                       });
     return profile;
 }
 
@@ -73,21 +61,35 @@ NextDns::NextDns(QObject *parent) : QObject(parent)
     refresh();
 }
 
-void NextDns::turnOn()
+void NextDns::toggle()
 {
-    runHelper(Operation::TurnOn, {helperArgument(helper::kOn)});
-}
-
-void NextDns::turnOff()
-{
-    runHelper(Operation::TurnOff, {helperArgument(helper::kOff)});
+    if (state_ == State::Unknown)
+        togglePending_ = true;
+    else if (isOn())
+        runHelper(Operation::TurnOff, {helperArgument(helper::kOff)});
+    else
+        runHelper(Operation::TurnOn, {helperArgument(helper::kOn)});
 }
 
 void NextDns::setProfile(const QString &id)
 {
-    if (!helper::isProfileId(id.toStdString()) || id == profile_)
-        return;
-    runHelper(Operation::SetProfile, {helperArgument(helper::kProfile), id});
+    if (canSetProfile(id))
+        runHelper(Operation::SetProfile, {helperArgument(helper::kProfile), id});
+}
+
+bool NextDns::canSetProfile(const QString &id) const
+{
+    return canChange() && isProfileId(id) && id != profile_;
+}
+
+QString NextDns::toggleText(bool on)
+{
+    return on ? tr("Turn Off") : tr("Turn On");
+}
+
+bool NextDns::isProfileId(const QString &id)
+{
+    return helper::isProfileId(id.toStdString());
 }
 
 QString NextDns::stateText(State state)
@@ -113,7 +115,7 @@ QString NextDns::stateText(State state)
 
 void NextDns::onPropertiesChanged(const QString &interface, const QVariantMap &properties, const QStringList &invalidated)
 {
-    if (interface != kUnit)
+    if (interface != kUnitInterface)
         return;
     if (invalidated.contains(u"LoadState"_s) || invalidated.contains(u"ActiveState"_s))
         refresh();
@@ -125,13 +127,13 @@ void NextDns::refresh()
 {
     // Reading a unit's properties loads it, so this also works after nextdns.service was installed or removed.
     QDBusMessage message = QDBusMessage::createMethodCall(kSystemd, kUnitPath, kProperties, u"GetAll"_s);
-    message << kUnit;
+    message << kUnitInterface;
     auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(message), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *watcher) {
         watcher->deleteLater();
         const QDBusPendingReply<QVariantMap> reply = *watcher;
         if (reply.isError()) {
-            qWarning().noquote() << "nextray: cannot read the state of nextdns.service:" << reply.error().message();
+            qWarning("nextray: cannot read the state of %s: %s", kUnit, qUtf8Printable(reply.error().message()));
             return;
         }
         applyProperties(reply.value());
@@ -165,6 +167,10 @@ void NextDns::applyProperties(const QVariantMap &properties)
     if (state != state_ || profileChanged) {
         state_ = state;
         Q_EMIT changed();
+    }
+    if (togglePending_ && state_ != State::Unknown) {
+        togglePending_ = false;
+        toggle();
     }
 }
 
@@ -201,7 +207,7 @@ void NextDns::runHelper(Operation operation, const QStringList &arguments)
     };
     connect(helper_, &QProcess::finished, this, [this, done](int exitCode, QProcess::ExitStatus status) {
         const QString output = QString::fromLocal8Bit(helper_->readAll()).trimmed();
-        if (status == QProcess::NormalExit && (exitCode == 0 || exitCode == kPkexecRefused))
+        if (status == QProcess::NormalExit && (exitCode == 0 || exitCode == helper::kPkexecRefused))
             done({});
         else if (!output.isEmpty())
             done(output);

@@ -29,9 +29,12 @@ set(NEXTRAY_SYSTEMCTL "/usr/bin/systemctl" CACHE FILEPATH "systemctl")
 set(NEXTRAY_CONFIG "/etc/nextdns.conf" CACHE FILEPATH "The nextdns configuration file")
 set(NEXTRAY_HELPER_PATH "${CMAKE_INSTALL_FULL_LIBEXECDIR}/nextray/nextray-helper")
 
+# What both programs build on: the helper's command line and what they know about the nextdns service.
+set(NEXTRAY_COMMON common/helperprotocol.h common/nextdnsservice.h)
+
 # Runs as root through pkexec: plain C++, no Qt, no exceptions.
-add_executable(nextray-helper helper/main.cpp src/helperprotocol.h)
-target_include_directories(nextray-helper PRIVATE src)
+add_executable(nextray-helper helper/main.cpp ${NEXTRAY_COMMON})
+target_include_directories(nextray-helper PRIVATE common)
 target_compile_options(nextray-helper PRIVATE -fno-exceptions -fno-rtti)
 target_link_options(nextray-helper PRIVATE -Wl,--as-needed)
 target_compile_definitions(nextray-helper PRIVATE
@@ -44,14 +47,15 @@ qt_add_executable(nextray
     src/app.cpp src/app.h
     src/autostart.cpp src/autostart.h
     src/connectiontest.cpp src/connectiontest.h
-    src/helperprotocol.h
     src/icons.h
     src/main.cpp
     src/mainwindow.cpp src/mainwindow.h
     src/nextdns.cpp src/nextdns.h
     src/notifier.cpp src/notifier.h
     src/settings.cpp src/settings.h
+    ${NEXTRAY_COMMON}
 )
+target_include_directories(nextray PRIVATE common)
 qt_add_resources(nextray resources PREFIX / BASE data FILES
     data/icons/hicolor/scalable/apps/nextray.svg
     data/nextray-off.svg

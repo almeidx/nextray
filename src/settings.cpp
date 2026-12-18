@@ -4,22 +4,35 @@
 
 namespace nextray {
 
+namespace {
+
 using namespace Qt::StringLiterals;
+
+struct Field {
+    QLatin1StringView key;
+    BoolSetting value;
+};
+constexpr Field kFields[] = {
+    {.key = "startAtLogin"_L1, .value = &Settings::startAtLogin},
+    {.key = "notifications"_L1, .value = &Settings::notifications},
+};
+
+} // namespace
 
 Settings Settings::load()
 {
-    const QSettings settings;
-    Settings s;
-    s.startAtLogin = settings.value(u"startAtLogin"_s, s.startAtLogin).toBool();
-    s.notifications = settings.value(u"notifications"_s, s.notifications).toBool();
-    return s;
+    const QSettings stored;
+    Settings settings;
+    for (const Field &field : kFields)
+        settings.*field.value = stored.value(field.key, settings.*field.value).toBool();
+    return settings;
 }
 
 void Settings::save() const
 {
-    QSettings settings;
-    settings.setValue(u"startAtLogin"_s, startAtLogin);
-    settings.setValue(u"notifications"_s, notifications);
+    QSettings stored;
+    for (const Field &field : kFields)
+        stored.setValue(field.key, this->*field.value);
 }
 
 } // namespace nextray

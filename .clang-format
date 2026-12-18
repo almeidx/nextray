@@ -1,4 +1,4 @@
-# Reproduces the hand-written style of this tree. Check: clang-format --dry-run --Werror src/*.cpp src/*.h helper/main.cpp
+# Reproduces the hand-written style of this tree. To check it, run the lint job's commands in .github/workflows/ci.yml.
 BasedOnStyle: WebKit
 Language: Cpp
 Standard: c++20

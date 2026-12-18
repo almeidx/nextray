@@ -44,8 +44,8 @@ QString applyAutostart(bool enabled)
     const QString desktopFile = QGuiApplication::desktopFileName();
     const QString path = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + u"/autostart/"_s + desktopFile + u".desktop"_s;
     if (!enabled) {
-        QFile::remove(path);
-        return {};
+        QFile file(path);
+        return !file.exists() || file.remove() ? QString() : file.errorString();
     }
     if (QFileInfo::exists(path))
         return {};

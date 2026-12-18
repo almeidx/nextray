@@ -1,6 +1,6 @@
 # Static analysis for nextray, same checks as watchpoint and blink (CI runs it with clang-tidy 22, Fedora 44).
-# Run: cmake -S . -B build -G Ninja && cmake --build build --target nextray_autogen && run-clang-tidy -p build -quiet '/(src|helper)/[^/]*$'
-# The regexes match files directly inside src/ and helper/, so moc output under build/ is never analyzed.
+# To run it, use the lint job's commands in .github/workflows/ci.yml.
+# The regexes match files directly inside the source directories, so moc output under build/ is never analyzed.
 #
 # Disabled checks and why:
 #  - bugprone-suspicious-stringview-data-usage: false positives on string_view(sv.data(), n)
@@ -43,4 +43,4 @@ Checks: >
   readability-simplify-boolean-expr,
   readability-static-definition-in-anonymous-namespace
 WarningsAsErrors: '*'
-HeaderFilterRegex: '/(src|helper)/[^/]*$'
+HeaderFilterRegex: '/(src|helper|common)/[^/]*$'

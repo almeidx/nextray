@@ -1,7 +1,6 @@
 #include "mainwindow.h"
 
 #include "connectiontest.h"
-#include "helperprotocol.h"
 #include "icons.h"
 #include "nextdns.h"
 
@@ -12,8 +11,8 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
-#include <QRegularExpressionValidator>
 #include <QVBoxLayout>
+#include <QValidator>
 
 namespace nextray {
 namespace {
@@ -24,12 +23,24 @@ constexpr int kStateIconSize = 40;
 constexpr int kTestIconSize = 16;
 constexpr int kValueColumnChars = 40; // width of the profile field and the test result, in average characters
 
+// Lets only the start of a profile ID be typed.
+class ProfileIdValidator final : public QValidator {
+public:
+    using QValidator::QValidator;
+
+    State validate(QString &input, int & /*pos*/) const override
+    {
+        if (input.isEmpty())
+            return Intermediate;
+        return NextDns::isProfileId(input) ? Acceptable : Invalid;
+    }
+};
+
 } // namespace
 
-MainWindow::MainWindow(const NextDns *nextDns, const Settings &settings, QWidget *parent)
+MainWindow::MainWindow(const NextDns *nextDns, const ConnectionTest *test, const Settings &settings, QWidget *parent)
     : QWidget(parent)
     , nextDns_(nextDns)
-    , settings_(settings)
     , icon_(new QLabel)
     , title_(new QLabel)
     , detail_(new QLabel)
@@ -39,19 +50,16 @@ MainWindow::MainWindow(const NextDns *nextDns, const Settings &settings, QWidget
     , testIcon_(new QLabel)
     , testResult_(new QLabel)
     , test_(new QPushButton(QIcon::fromTheme(u"network-connect"_s), tr("Test")))
-    , startAtLogin_(new QCheckBox(tr("Start at login")))
-    , notifications_(new QCheckBox(tr("Notifications")))
 {
     setAttribute(Qt::WA_DeleteOnClose);
     setWindowTitle(QGuiApplication::applicationDisplayName());
 
-    // Header: state icon, state and detail, on/off button.
     QFont titleFont = title_->font();
     titleFont.setPointSizeF(titleFont.pointSizeF() * 1.2);
     titleFont.setBold(true);
     title_->setFont(titleFont);
     detail_->setForegroundRole(QPalette::PlaceholderText);
-    toggle_->setMinimumWidth(toggle_->fontMetrics().horizontalAdvance(tr("Turn Off")) * 2);
+    toggle_->setMinimumWidth(toggle_->fontMetrics().horizontalAdvance(NextDns::toggleText(true)) * 2);
     auto *text = new QVBoxLayout;
     text->setSpacing(0);
     text->addWidget(title_);
@@ -61,10 +69,9 @@ MainWindow::MainWindow(const NextDns *nextDns, const Settings &settings, QWidget
     header->addLayout(text, 1);
     header->addWidget(toggle_);
 
-    // Profile and test rows share their columns: label, value, button.
     profile_->setPlaceholderText(tr("Profile ID from my.nextdns.io"));
     profile_->setToolTip(tr("Your profile ID, found on my.nextdns.io in the Setup tab, such as abc123"));
-    profile_->setValidator(new QRegularExpressionValidator(QRegularExpression(u"[0-9A-Za-z]{0,32}"_s), profile_));
+    profile_->setValidator(new ProfileIdValidator(profile_));
     const int valueWidth = fontMetrics().averageCharWidth() * kValueColumnChars;
     profile_->setMinimumWidth(valueWidth);
     testIcon_->setFixedSize(kTestIconSize, kTestIconSize);
@@ -86,11 +93,16 @@ MainWindow::MainWindow(const NextDns *nextDns, const Settings &settings, QWidget
     grid->addWidget(test_, 1, 2);
     grid->setColumnStretch(1, 1);
 
-    startAtLogin_->setToolTip(tr("Start Nextray in the system tray when you log in"));
-    notifications_->setToolTip(tr("Notify when NextDNS is turned on or off, or its profile changes"));
     auto *options = new QHBoxLayout;
-    options->addWidget(startAtLogin_);
-    options->addWidget(notifications_);
+    const auto addOption = [this, options, &settings](BoolSetting setting, const QString &text, const QString &toolTip) {
+        auto *option = new QCheckBox(text);
+        option->setToolTip(toolTip);
+        option->setChecked(settings.*setting);
+        connect(option, &QCheckBox::toggled, this, [this, setting](bool checked) { Q_EMIT settingEdited(setting, checked); });
+        options->addWidget(option);
+    };
+    addOption(&Settings::startAtLogin, tr("Start at login"), tr("Start Nextray in the system tray when you log in"));
+    addOption(&Settings::notifications, tr("Notifications"), tr("Notify when NextDNS is turned on or off, or its profile changes"));
     options->addStretch();
 
     auto *root = new QVBoxLayout(this);
@@ -106,19 +118,15 @@ MainWindow::MainWindow(const NextDns *nextDns, const Settings &settings, QWidget
     connect(profile_, &QLineEdit::returnPressed, this, &MainWindow::applyProfile);
     connect(apply_, &QPushButton::clicked, this, &MainWindow::applyProfile);
     connect(test_, &QPushButton::clicked, this, &MainWindow::testRequested);
-    connect(startAtLogin_, &QCheckBox::toggled, this, [this](bool checked) {
-        Settings settings = settings_;
-        settings.startAtLogin = checked;
-        Q_EMIT settingsEdited(settings);
-    });
-    connect(notifications_, &QCheckBox::toggled, this, [this](bool checked) {
-        Settings settings = settings_;
-        settings.notifications = checked;
-        Q_EMIT settingsEdited(settings);
-    });
 
-    showTestText(tr("Not run yet"));
+    connect(nextDns, &NextDns::changed, this, &MainWindow::refresh);
+    connect(test, &ConnectionTest::started, this, &MainWindow::testStarted);
+    connect(test, &ConnectionTest::finished, this, &MainWindow::showTestResult);
     refresh();
+    if (test->isRunning())
+        testStarted();
+    else
+        showTestText(tr("Not run yet"));
 }
 
 void MainWindow::refresh()
@@ -153,22 +161,13 @@ void MainWindow::refresh()
     if (nextDns_->isBusy())
         detail = tr("Applying changes…");
     detail_->setText(detail);
-    toggle_->setText(nextDns_->isOn() ? tr("Turn Off") : tr("Turn On"));
-    toggle_->setEnabled(state != NextDns::State::Unknown && !nextDns_->isBusy());
+    toggle_->setText(NextDns::toggleText(nextDns_->isOn()));
+    toggle_->setEnabled(nextDns_->canChange());
 
     // Unless the user is typing a new one, the field shows the profile in use.
     if (!profile_->isModified() && profile_->text() != active)
         profile_->setText(active);
     updateApply();
-
-    if (startAtLogin_->isChecked() != settings_.startAtLogin) {
-        const QSignalBlocker block(startAtLogin_);
-        startAtLogin_->setChecked(settings_.startAtLogin);
-    }
-    if (notifications_->isChecked() != settings_.notifications) {
-        const QSignalBlocker block(notifications_);
-        notifications_->setChecked(settings_.notifications);
-    }
 }
 
 void MainWindow::testStarted()
@@ -181,8 +180,7 @@ void MainWindow::testStarted()
 void MainWindow::showTestResult(const TestResult &result)
 {
     test_->setEnabled(true);
-    const QString icon = !result.error.isEmpty() ? u"dialog-error"_s : result.usingNextDns ? u"dialog-ok"_s : u"dialog-warning"_s;
-    testIcon_->setPixmap(QIcon::fromTheme(icon).pixmap(kTestIconSize, kTestIconSize));
+    testIcon_->setPixmap(QIcon::fromTheme(result.iconName()).pixmap(kTestIconSize, kTestIconSize));
     testIcon_->show();
     showTestText(result.summary());
 }
@@ -208,14 +206,12 @@ void MainWindow::resizeEvent(QResizeEvent *event)
 
 void MainWindow::updateApply()
 {
-    const QString id = profile_->text();
-    const bool ready = nextDns_->state() != NextDns::State::Unknown && !nextDns_->isBusy();
-    apply_->setEnabled(ready && helper::isProfileId(id.toStdString()) && id != nextDns_->profile());
+    apply_->setEnabled(nextDns_->canSetProfile(profile_->text()));
 }
 
 void MainWindow::applyProfile()
 {
-    if (!apply_->isEnabled())
+    if (!nextDns_->canSetProfile(profile_->text()))
         return;
     // Not edited any more: the field follows the configuration again, showing the new profile or, if setting it
     // failed, the old one.

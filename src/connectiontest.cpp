@@ -24,8 +24,8 @@ TestResult parse(const QByteArray &body)
         result.error = ConnectionTest::tr("test.nextdns.io sent an unexpected answer.");
         return result;
     }
-    result.status = json.value("status"_L1).toString();
-    result.usingNextDns = result.status == "ok"_L1;
+    // test.nextdns.io's own verdict: "ok", or "unconfigured" when NextDNS is not in use.
+    result.usingNextDns = json.value("status"_L1).toString() == "ok"_L1;
     result.protocol = json.value("protocol"_L1).toString();
     result.server = json.value("server"_L1).toString();
     return result;
@@ -47,6 +47,11 @@ QString TestResult::summary() const
         parts << server;
     parts << time;
     return parts.join(u" · "_s);
+}
+
+QString TestResult::iconName() const
+{
+    return !error.isEmpty() ? u"dialog-error"_s : usingNextDns ? u"dialog-ok"_s : u"dialog-warning"_s;
 }
 
 ConnectionTest::ConnectionTest(QObject *parent) : QObject(parent) {}

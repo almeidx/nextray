@@ -2,6 +2,8 @@
 
 #include <QObject>
 
+#include <map>
+
 namespace nextray {
 
 // Desktop notifications over org.freedesktop.Notifications. Each kind replaces its previous notification, so quick
@@ -18,7 +20,7 @@ public:
     void error(const QString &summary, const QString &body); // also logged
 
 private:
-    uint ids_[3] = {}; // the last notification of each kind, for replaces_id
+    std::map<Kind, uint> ids_; // the last notification of each kind, for replaces_id
 };
 
 } // namespace nextray

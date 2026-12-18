@@ -25,7 +25,7 @@ jobs:
         run: dnf -y install clang-tools-extra cmake ninja-build gcc-c++ qt6-qtbase-devel
       - uses: actions/checkout@v7
       - name: Check formatting
-        run: clang-format --dry-run --Werror src/*.cpp src/*.h helper/main.cpp
+        run: clang-format --dry-run --Werror src/*.cpp src/*.h helper/*.cpp common/*.h
       - name: Configure
         run: cmake -S . -B build -G Ninja
       - name: Generate moc sources
