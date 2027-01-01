@@ -15,17 +15,20 @@ Fast, native [NextDNS](https://nextdns.io) switch for the KDE Plasma system tray
 On Arch Linux, RHEL 10, Debian 13 and Ubuntu 26.04, Nextray comes from a package repository and updates with the rest
 of the system.
 
+### 1. Add the repository
+
+You only need to do this once. [My other apps](https://almeidx.dev/projects) come from the same repository.
+
 ```sh
 # Arch
 curl -fsSL https://pkgs.almeidx.dev/key.asc | sudo pacman-key --add -
 sudo pacman-key --lsign-key E24E5216F8F7623055A806469D332CA71800DFB8
-printf '\n[almeidx]\nServer = https://pkgs.almeidx.dev/arch/$arch\n' | sudo tee -a /etc/pacman.conf
-sudo pacman -Sy nextray
+grep -q '^\[almeidx\]' /etc/pacman.conf ||
+  printf '\n[almeidx]\nServer = https://pkgs.almeidx.dev/arch/$arch\n' | sudo tee -a /etc/pacman.conf
 ```
 
 ```sh
 # RHEL 10, AlmaLinux 10, Rocky Linux 10
-sudo curl -Ls https://repo.nextdns.io/nextdns.repo -o /etc/yum.repos.d/nextdns.repo
 sudo tee /etc/yum.repos.d/almeidx.repo << 'EOF'
 [almeidx]
 name=almeidx
@@ -34,18 +37,36 @@ gpgcheck=1
 repo_gpgcheck=1
 gpgkey=https://pkgs.almeidx.dev/key.asc
 EOF
-sudo dnf install nextray
 ```
 
 ```sh
 # Debian 13, Ubuntu 26.04
 sudo install -d /etc/apt/keyrings
-sudo curl -fsSL https://repo.nextdns.io/nextdns.gpg -o /etc/apt/keyrings/nextdns.gpg
-echo "deb [signed-by=/etc/apt/keyrings/nextdns.gpg] https://repo.nextdns.io/deb stable main" |
-  sudo tee /etc/apt/sources.list.d/nextdns.list
 sudo curl -fsSL https://pkgs.almeidx.dev/key.asc -o /etc/apt/keyrings/almeidx.asc
 echo "deb [signed-by=/etc/apt/keyrings/almeidx.asc] https://pkgs.almeidx.dev/apt stable main" |
   sudo tee /etc/apt/sources.list.d/almeidx.list
+```
+
+### 2. Install Nextray
+
+RHEL and Debian also need the NextDNS repository, for the `nextdns` package.
+
+```sh
+# Arch
+sudo pacman -Syu nextray
+```
+
+```sh
+# RHEL 10, AlmaLinux 10, Rocky Linux 10
+sudo curl -Ls https://repo.nextdns.io/nextdns.repo -o /etc/yum.repos.d/nextdns.repo
+sudo dnf install nextray
+```
+
+```sh
+# Debian 13, Ubuntu 26.04
+sudo curl -fsSL https://repo.nextdns.io/nextdns.gpg -o /etc/apt/keyrings/nextdns.gpg
+echo "deb [signed-by=/etc/apt/keyrings/nextdns.gpg] https://repo.nextdns.io/deb stable main" |
+  sudo tee /etc/apt/sources.list.d/nextdns.list
 sudo apt update && sudo apt install nextray
 ```
 
